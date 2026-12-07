@@ -71,6 +71,8 @@ body{
 }
 .theme-toggle:hover{ transform:scale(1.06); }
 .export-toggle{ left:58px; }
+.import-toggle{ left:104px; }
+.import-msg{ min-height:18px; font-size:13px; margin:8px 0 0; }
 .export-text{
   width:100%; box-sizing:border-box; height:220px; resize:none; direction:ltr;
   background:var(--surface-2); color:var(--ink); border:1px solid transparent;
@@ -358,6 +360,7 @@ body{
 <div class="header">
   <button id="themeToggle" class="theme-toggle" onclick="toggleTheme()" aria-label="החלף מצב תצוגה">🌙</button>
   <button id="exportBtn" class="theme-toggle export-toggle" onclick="openExportModal()" aria-label="ייצוא נתונים">📤</button>
+  <button id="importBtn" class="theme-toggle import-toggle" onclick="openImportModal()" aria-label="ייבוא נתונים">📥</button>
 </div>
  
   <div class="pages-container" id="pagesContainer">
@@ -681,7 +684,9 @@ function applyTheme(theme){
 function buildExportData(){
   let completed = {};
   try{ completed = JSON.parse(localStorage.getItem('completed-days') || '{}'); }catch(e){}
-  return JSON.stringify({ exportedAt: todayStr(), exercises: exercisesData, completedDays: completed });
+  let active = {};
+  try{ active = JSON.parse(localStorage.getItem('active-workouts') || '{}'); }catch(e){}
+  return JSON.stringify({ exportedAt: todayStr(), exercises: exercisesData, completedDays: completed, activeWorkouts: active, theme: localStorage.getItem('theme') || 'dark' });
 }
 
 function openExportModal(){
@@ -711,6 +716,65 @@ function openExportModal(){
     btn.textContent = 'הועתק ✓';
   };
   document.getElementById('closeExport').onclick = () => overlay.remove();
+  overlay.onclick = (e) => { if(e.target === overlay) overlay.remove(); };
+}
+
+function parseImportData(text){
+  let d;
+  try{ d = JSON.parse(String(text).trim()); }catch(e){ return { error: 'הטקסט לא תקין. ודא שהעתקת את כולו.' }; }
+  const ex = d && d.exercises;
+  if(!ex || typeof ex !== 'object' || !['legs','back','chest'].every(k => Array.isArray(ex[k]))){
+    return { error: 'לא נמצאו תרגילים בטקסט. ודא שהעתקת מכפתור הייצוא.' };
+  }
+  const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+  return {
+    exercises: ex,
+    completed: isObj(d.completedDays) ? d.completedDays : {},
+    active: isObj(d.activeWorkouts) ? d.activeWorkouts : null,
+    theme: (d.theme === 'light' || d.theme === 'dark') ? d.theme : null
+  };
+}
+
+function openImportModal(){
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `
+    <div class="modal-box">
+      <p class="modal-title">ייבוא נתונים</p>
+      <label class="modal-label">הדבק כאן את הטקסט שהועתק מהטלפון הישן. הנתונים בטלפון הזה יוחלפו.</label>
+      <textarea class="export-text" id="importText"></textarea>
+      <p class="import-msg" id="importMsg"></p>
+      <div class="modal-actions">
+        <button class="modal-btn primary" id="doImport">ייבא</button>
+        <button class="modal-btn secondary" id="closeImport">ביטול</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const ta = document.getElementById('importText');
+  const msg = document.getElementById('importMsg');
+  const btn = document.getElementById('doImport');
+  let confirmed = null;
+  ta.addEventListener('input', () => { confirmed = null; btn.textContent = 'ייבא'; msg.textContent = ''; });
+  btn.onclick = () => {
+    if(confirmed){
+      localStorage.setItem('exercises-data', JSON.stringify(confirmed.exercises));
+      localStorage.setItem('completed-days', JSON.stringify(confirmed.completed));
+      if(confirmed.active) localStorage.setItem('active-workouts', JSON.stringify(confirmed.active));
+      else localStorage.removeItem('active-workouts');
+      if(confirmed.theme) localStorage.setItem('theme', confirmed.theme);
+      location.reload();
+      return;
+    }
+    const p = parseImportData(ta.value);
+    if(p.error){ msg.textContent = p.error; msg.style.color = 'var(--danger, #e5484d)'; return; }
+    const exCount = p.exercises.legs.length + p.exercises.back.length + p.exercises.chest.length;
+    const dayCount = Object.keys(p.completed).length;
+    confirmed = p;
+    msg.style.color = '';
+    msg.textContent = 'נמצאו ' + exCount + ' תרגילים ו-' + dayCount + ' ימים מסומנים. לחץ שוב כדי להחליף את הנתונים בטלפון הזה.';
+    btn.textContent = 'אשר ייבוא';
+  };
+  document.getElementById('closeImport').onclick = () => overlay.remove();
   overlay.onclick = (e) => { if(e.target === overlay) overlay.remove(); };
 }
 
