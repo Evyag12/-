@@ -562,7 +562,15 @@ function render(){
  
     const trackableDays = week.days.filter(d => d.type !== 'rest' && d.type !== 'bonus');
     const doneCount = trackableDays.filter(d => completed[d.date]).length;
-    const weekFullyDone = trackableDays.length > 0 && doneCount === trackableDays.length;
+    // A week is green with 3 strength workouts: gym days, plus the optional 4th strength day.
+    // Weeks with fewer than 3 gym days (e.g. race week) keep the all-trackable-days rule.
+    const gymDays = week.days.filter(d => d.type === 'gym' || d.type === 'double');
+    const strengthDone = week.days.filter(d =>
+      (d.type === 'gym' || d.type === 'double' || (d.type === 'bonus' && d.act === 'אימון כוח רביעי')) && completed[d.date]
+    ).length;
+    const weekFullyDone = gymDays.length >= 3
+      ? strengthDone >= 3
+      : (trackableDays.length > 0 && doneCount === trackableDays.length);
  
     if(isWeekPast){
       weekEl.classList.add(weekFullyDone ? 'week-complete' : 'week-incomplete');
